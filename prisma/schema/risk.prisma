@@ -1,0 +1,82 @@
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum RecommendationAudience {
+  INVESTOR
+  INVESTEE
+  BOTH
+}
+
+model RiskAlert {
+  id            String        @id @default(cuid())
+  transactionId String
+  type          String
+  severity      AlertSeverity
+  title         String
+  message       String
+  status        AlertStatus   @default(OPEN)
+  triggeredBy   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId, status])
+  @@index([createdAt])
+}
+
+model Recommendation {
+  id               String                 @id @default(cuid())
+  transactionId    String
+  authorId         String
+  targetAudience   RecommendationAudience @default(BOTH)
+  title            String
+  mitigationAction String
+  createdAt        DateTime               @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+}
+
+model CommodityPriceCache {
+  id          String   @id @default(cuid())
+  commodity   String   @unique
+  symbol      String
+  priceUsd    Float
+  priceNgn    Float
+  fxRateNgn   Float
+  unit        String
+  currency    String
+  source      String
+  isSimulated Boolean  @default(false)
+  fetchedAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorRole  UserRole
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

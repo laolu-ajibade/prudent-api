@@ -1,0 +1,70 @@
+enum ReportStatus {
+  DRAFT
+  VERIFIED_PUBLISHED
+}
+
+enum EvidenceCategory {
+  DOCUMENT
+  PHOTO
+  INSPECTION_REPORT
+  VIDEO
+}
+
+model MonitoringReport {
+  id               String       @id @default(cuid())
+  transactionId    String
+  authorId         String
+  verifierId       String?
+  title            String
+  observations     String
+  verifiedVolumeMt Float
+  status           ReportStatus @default(DRAFT)
+  version          Int          @default(1)
+  publishedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  transaction   Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  author        User              @relation("ReportAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  verifier      User?             @relation("ReportVerifier", fields: [verifierId], references: [id], onDelete: Restrict)
+  amendments    ReportAmendment[]
+  evidenceFiles EvidenceFile[]
+
+  @@index([transactionId, status])
+  @@index([createdAt])
+}
+
+model ReportAmendment {
+  id               String   @id @default(cuid())
+  reportId         String
+  editorId         String
+  summaryOfChanges String
+  previousSnapshot Json
+  createdAt        DateTime @default(now())
+
+  report MonitoringReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  editor User             @relation(fields: [editorId], references: [id], onDelete: Restrict)
+
+  @@index([reportId])
+}
+
+model EvidenceFile {
+  id            String           @id @default(cuid())
+  transactionId String
+  reportId      String?
+  uploadedById  String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  r2Key         String           @unique
+  publicUrl     String
+  category      EvidenceCategory @default(DOCUMENT)
+  createdAt     DateTime         @default(now())
+
+  transaction Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  report      MonitoringReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  uploadedBy  User              @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([reportId])
+}

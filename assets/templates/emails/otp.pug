@@ -1,0 +1,12 @@
+doctype html
+html(lang="en")
+  head
+    meta(charset="UTF-8")
+    title Verify Your Email - #{appName}
+  body(style="margin:0;padding:24px;background-color:#f7fafe;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#181c1f;")
+    div(style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:32px;")
+      h1(style="margin:0 0 12px;font-size:20px;color:#13678a;") #{appName}
+      p(style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#40484d;") Hello #{name}, use the verification code below to activate your account:
+      div(style="margin:20px 0;padding:16px;background:#f1f4f8;border-radius:8px;text-align:center;")
+        span(style="font-family:monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#181c1f;") #{otp}
+      p(style="margin:0;font-size:12px;color:#70787e;") This code expires in #{expiresInMinutes} minutes. If you did not request this, you can safely ignore this email.

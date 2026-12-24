@@ -1,0 +1,104 @@
+enum UserRole {
+  PRUDENT_ADMIN
+  INVESTOR
+  INVESTEE
+}
+
+model User {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  passwordHash    String
+  name            String
+  role            UserRole
+  isEmailVerified Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  investorProfile InvestorProfile?
+  investeeProfile InvesteeProfile?
+
+  authoredReports    MonitoringReport[]   @relation("ReportAuthor")
+  verifiedReports    MonitoringReport[]   @relation("ReportVerifier")
+  reportAmendments   ReportAmendment[]
+  uploadedEvidence   EvidenceFile[]
+  recordedRepayments Repayment[]
+  recommendations    Recommendation[]
+  auditLogs          AuditLog[]
+  otpVerifications   OtpVerification[]
+  passwordResets     PasswordResetToken[]
+  refreshTokens      RefreshToken[]
+
+  @@index([role])
+}
+
+model InvestorProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  name      String
+  code      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+}
+
+model InvesteeProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  businessName String
+  sector       String
+  contactName  String
+  contactEmail String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+}
+
+model OtpVerification {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([email, usedAt])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
