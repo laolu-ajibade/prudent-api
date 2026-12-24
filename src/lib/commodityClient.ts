@@ -81,10 +81,16 @@ export async function fetchExternalCommodityQuotes(): Promise<
 
       if (response.ok) {
         const data = (await response.json()) as CommodityPriceApiResponse;
+        logger.info(
+          { status: response.status, success: data.success, rates: data.rates },
+          "commodity_api_response",
+        );
         if (data.success && data.rates) {
           liveRates = data.rates;
           liveFetched = true;
         }
+      } else {
+        logger.warn({ status: response.status }, "commodity_api_http_error");
       }
     } catch (err: unknown) {
       logger.warn(
