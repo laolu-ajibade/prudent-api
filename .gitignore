@@ -13,8 +13,6 @@ files
 .cursor
 todo.md
 *.gz
-package-lock.json
-package.lock.json
 yarn-error.log
 assets/temp
 .DS_Store
