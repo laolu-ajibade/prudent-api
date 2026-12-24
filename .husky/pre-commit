@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+echo "[Husky] Running type check..."
+npm run check
+
+echo "[Husky] Running linter..."
+npm run lint
+
+echo "[Husky] Running formatter..."
+npm run format

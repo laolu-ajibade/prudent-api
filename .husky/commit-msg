@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+echo "[Husky] Validating commit message format..."
+npx --no -- commitlint --edit "$1"

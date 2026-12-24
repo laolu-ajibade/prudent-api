@@ -84,6 +84,8 @@ AFTER EVERY CODE CHANGE, WITHOUT EXCEPTION, YOU MUST:
 | Code Quality | Biome (linting + formatting) |
 | Auth | JWT (`@fastify/jwt`) + Custom RBAC middleware |
 | Storage | Cloudflare R2 (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`) |
+| Email | Resend + Pug templates (`assets/templates/emails/`) |
+| Exports | ExcelJS (`.xlsx` transaction & audit-trail exports) |
 | External Data | CommodityPriceAPI + USD/NGN FX rate API |
 
 ---
@@ -100,6 +102,7 @@ server/src/
 ├── lib/                    # Shared libraries & singletons
 │   ├── prisma.ts           # PrismaClient instance
 │   ├── errors.ts           # AppError and DomainError hierarchy
+│   ├── email.ts            # Resend + Pug transactional email sender
 │   ├── storageService.ts   # Cloudflare R2 S3Client, presigned URLs, upload/delete
 │   ├── commodityClient.ts  # CommodityPriceAPI + FX rate client with fallback
 │   └── logger.ts           # Pino logger configuration
@@ -120,7 +123,7 @@ server/src/
 │   ├── market/
 │   └── media/
 ├── types/                  # App-wide shared TypeScript interfaces
-└── utils/                  # Pure stateless helpers (currency, calculations)
+└── utils/                  # Pure stateless helpers (currency, calculations, zodHelper)
 ```
 
 ---
