@@ -1,4 +1,9 @@
-import { AlertSeverity, AlertStatus, TransactionStatus } from "@prisma/client";
+import {
+  AlertSeverity,
+  AlertStatus,
+  type CommodityPriceCache,
+  TransactionStatus,
+} from "@prisma/client";
 import {
   ALERT_TYPES,
   MARKET_CACHE_TTL_MS,
@@ -8,6 +13,30 @@ import { fetchExternalCommodityQuotes } from "../../../lib/commodityClient";
 import { prisma } from "../../../lib/prisma";
 import type { CommodityMarketQuote } from "../../../types";
 import type { MarketPricesResponseDto } from "../dto/market.dto";
+
+let activeRefreshPromise: Promise<CommodityMarketQuote[]> | null = null;
+
+function mapCachedQuotes(
+  cached: CommodityPriceCache[],
+  isStale: boolean,
+): MarketPricesResponseDto {
+  return {
+    quotes: cached.map((item) => ({
+      commodity: item.commodity,
+      symbol: item.symbol,
+      priceUsd: item.priceUsd,
+      priceNgn: item.priceNgn,
+      fxRateNgn: item.fxRateNgn,
+      unit: item.unit,
+      currency: item.currency,
+      source: item.source,
+      isSimulated: item.isSimulated,
+      isStale,
+      fetchedAt: item.fetchedAt.toISOString(),
+    })),
+    lastSyncedAt: cached[0].fetchedAt.toISOString(),
+  };
+}
 
 async function evaluateAdversePriceAlerts(
   quotes: CommodityMarketQuote[],
@@ -56,42 +85,10 @@ async function evaluateAdversePriceAlerts(
   }
 }
 
-export async function getMarketPrices(
-  forceRefresh = false,
-): Promise<MarketPricesResponseDto> {
-  const cached = await prisma.commodityPriceCache.findMany({
-    orderBy: { commodity: "asc" },
-  });
+async function syncMarketCache(): Promise<CommodityMarketQuote[]> {
+  if (activeRefreshPromise) return activeRefreshPromise;
 
-  const now = Date.now();
-  const isFresh =
-    cached.length >= 3 &&
-    cached.every(
-      (item) => now - item.fetchedAt.getTime() < MARKET_CACHE_TTL_MS,
-    );
-
-  if (!forceRefresh && isFresh) {
-    const quotes: CommodityMarketQuote[] = cached.map((item) => ({
-      commodity: item.commodity,
-      symbol: item.symbol,
-      priceUsd: item.priceUsd,
-      priceNgn: item.priceNgn,
-      fxRateNgn: item.fxRateNgn,
-      unit: item.unit,
-      currency: item.currency,
-      source: item.source,
-      isSimulated: item.isSimulated,
-      isStale: false,
-      fetchedAt: item.fetchedAt.toISOString(),
-    }));
-
-    return {
-      quotes,
-      lastSyncedAt: cached[0].fetchedAt.toISOString(),
-    };
-  }
-
-  try {
+  activeRefreshPromise = (async () => {
     const freshQuotes = await fetchExternalCommodityQuotes();
     await prisma.$transaction(
       freshQuotes.map((quote) =>
@@ -125,29 +122,49 @@ export async function getMarketPrices(
     );
 
     await evaluateAdversePriceAlerts(freshQuotes);
+    return freshQuotes;
+  })();
 
+  try {
+    return await activeRefreshPromise;
+  } finally {
+    activeRefreshPromise = null;
+  }
+}
+
+export async function getMarketPrices(
+  forceRefresh = false,
+): Promise<MarketPricesResponseDto> {
+  const cached = await prisma.commodityPriceCache.findMany({
+    orderBy: { commodity: "asc" },
+  });
+
+  const now = Date.now();
+  const isFresh =
+    cached.length >= 3 &&
+    cached.every(
+      (item) => now - item.fetchedAt.getTime() < MARKET_CACHE_TTL_MS,
+    );
+
+  if (!forceRefresh && isFresh) {
+    return mapCachedQuotes(cached, false);
+  }
+
+  // Return stale cache immediately on normal loads and revalidate upstream in the background.
+  if (!forceRefresh && cached.length >= 3) {
+    void syncMarketCache().catch(() => {});
+    return mapCachedQuotes(cached, true);
+  }
+
+  try {
+    const freshQuotes = await syncMarketCache();
     return {
       quotes: freshQuotes,
       lastSyncedAt: freshQuotes[0]?.fetchedAt ?? new Date().toISOString(),
     };
   } catch {
     if (cached.length > 0) {
-      return {
-        quotes: cached.map((item) => ({
-          commodity: item.commodity,
-          symbol: item.symbol,
-          priceUsd: item.priceUsd,
-          priceNgn: item.priceNgn,
-          fxRateNgn: item.fxRateNgn,
-          unit: item.unit,
-          currency: item.currency,
-          source: item.source,
-          isSimulated: item.isSimulated,
-          isStale: true,
-          fetchedAt: item.fetchedAt.toISOString(),
-        })),
-        lastSyncedAt: cached[0].fetchedAt.toISOString(),
-      };
+      return mapCachedQuotes(cached, true);
     }
     throw new Error("Unable to load market prices");
   }
