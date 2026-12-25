@@ -5,6 +5,7 @@ import type {
   AttachEvidenceInput,
   CreateReportInput,
   EvidenceIdParams,
+  ReportEvidenceParams,
   ReportIdParams,
   UpdateDraftReportInput,
 } from "./schema/reports.schema";
@@ -12,6 +13,8 @@ import {
   amendPublishedReport,
   attachEvidenceToReport,
   createDraftReport,
+  deleteDraftEvidence,
+  deleteDraftReport,
   getAuthorizedEvidenceDownload,
   updateDraftReport,
   verifyAndPublishReport,
@@ -95,5 +98,25 @@ export async function downloadEvidenceController(
     request.params.evidenceId,
     request.user,
   );
+  return reply.success(result);
+}
+
+export async function deleteEvidenceController(
+  request: TypedRequest<unknown, unknown, ReportEvidenceParams, ReqHeaders>,
+  reply: FastifyReply,
+) {
+  const result = await deleteDraftEvidence(
+    request.params.id,
+    request.params.evidenceId,
+    request.user.id,
+  );
+  return reply.success(result);
+}
+
+export async function deleteDraftReportController(
+  request: TypedRequest<unknown, unknown, ReportIdParams, ReqHeaders>,
+  reply: FastifyReply,
+) {
+  const result = await deleteDraftReport(request.params.id, request.user.id);
   return reply.success(result);
 }

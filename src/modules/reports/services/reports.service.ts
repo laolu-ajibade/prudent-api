@@ -375,3 +375,77 @@ export async function getAuthorizedEvidenceDownload(
     fileName: evidence.fileName,
   };
 }
+
+export async function deleteDraftEvidence(
+  reportId: string,
+  evidenceId: string,
+  actorId: string,
+) {
+  const report = await prisma.monitoringReport.findUnique({
+    where: { id: reportId },
+  });
+  if (!report) throw new NotFoundError("Monitoring report not found");
+  if (report.status !== ReportStatus.DRAFT) {
+    throw new BusinessRuleError(
+      "Only evidence on draft reports can be deleted",
+    );
+  }
+
+  const existingFile = await prisma.evidenceFile.findFirst({
+    where: { id: evidenceId, reportId },
+  });
+  if (!existingFile) throw new NotFoundError("Evidence file not found");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.evidenceFile.delete({ where: { id: evidenceId } });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        actorRole: UserRole.PRUDENT_ADMIN,
+        action: "EVIDENCE_DELETED",
+        entityType: "EvidenceFile",
+        entityId: evidenceId,
+        metadata: { reportId, fileName: existingFile.fileName },
+      },
+    });
+  });
+
+  logger.info({ id: evidenceId, reportId }, "evidence_deleted");
+  return { deletedId: evidenceId };
+}
+
+export async function deleteDraftReport(reportId: string, actorId: string) {
+  const existing = await prisma.monitoringReport.findUnique({
+    where: { id: reportId },
+  });
+  if (!existing) throw new NotFoundError("Monitoring report not found");
+  if (existing.status !== ReportStatus.DRAFT) {
+    throw new BusinessRuleError("Only draft reports can be deleted");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.evidenceFile.deleteMany({ where: { reportId } });
+    await tx.monitoringReport.delete({ where: { id: reportId } });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        actorRole: UserRole.PRUDENT_ADMIN,
+        action: "REPORT_DRAFT_DELETED",
+        entityType: "MonitoringReport",
+        entityId: reportId,
+        metadata: {
+          transactionId: existing.transactionId,
+          title: existing.title,
+        },
+      },
+    });
+  });
+
+  logger.info(
+    { id: reportId, transactionId: existing.transactionId },
+    "draft_report_deleted",
+  );
+  return { deletedId: reportId };
+}

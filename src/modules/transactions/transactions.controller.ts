@@ -5,6 +5,7 @@ import type {
   CreateRepaymentInput,
   CreateTransactionInput,
   ExportTransactionsQuery,
+  ListOperationsQuery,
   ListTransactionsQuery,
   MilestoneParams,
   TransactionIdParams,
@@ -15,6 +16,7 @@ import {
   createTransaction,
   exportTransactionsWorkbook,
   getTransactionDetail,
+  listOperations,
   listTransactions,
   recordRepayment,
   updateMilestoneStatus,
@@ -25,6 +27,14 @@ export async function listTransactionsController(
   reply: FastifyReply,
 ) {
   const data = await listTransactions(request.user, request.query);
+  return reply.success(data);
+}
+
+export async function listOperationsController(
+  request: TypedRequest<unknown, ListOperationsQuery, unknown, ReqHeaders>,
+  reply: FastifyReply,
+) {
+  const data = await listOperations(request.user, request.query);
   return reply.success(data);
 }
 

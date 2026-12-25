@@ -6,6 +6,8 @@ import {
   amendReportController,
   attachEvidenceController,
   createDraftReportController,
+  deleteDraftReportController,
+  deleteEvidenceController,
   downloadEvidenceController,
   publishReportController,
   updateDraftReportController,
@@ -14,6 +16,8 @@ import {
   amendReportRouteSchema,
   attachEvidenceRouteSchema,
   createReportRouteSchema,
+  deleteDraftReportRouteSchema,
+  deleteEvidenceRouteSchema,
   downloadEvidenceRouteSchema,
   publishReportRouteSchema,
   updateDraftReportRouteSchema,
@@ -42,6 +46,11 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       { schema: updateDraftReportRouteSchema },
       updateDraftReportController,
     );
+    adminApp.delete(
+      "/:id",
+      { schema: deleteDraftReportRouteSchema },
+      deleteDraftReportController,
+    );
     adminApp.post(
       "/:id/publish",
       { schema: publishReportRouteSchema },
@@ -56,6 +65,11 @@ export async function reportsRoutes(app: FastifyInstance): Promise<void> {
       "/:id/evidence",
       { schema: attachEvidenceRouteSchema },
       attachEvidenceController,
+    );
+    adminApp.delete(
+      "/:id/evidence/:evidenceId",
+      { schema: deleteEvidenceRouteSchema },
+      deleteEvidenceController,
     );
   });
 }

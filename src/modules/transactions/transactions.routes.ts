@@ -7,6 +7,7 @@ import {
   createTransactionRouteSchema,
   exportTransactionsRouteSchema,
   getTransactionRouteSchema,
+  listOperationsRouteSchema,
   listTransactionsRouteSchema,
   recordRepaymentRouteSchema,
   updateMilestoneRouteSchema,
@@ -16,6 +17,7 @@ import {
   createTransactionController,
   exportTransactionsController,
   getTransactionDetailController,
+  listOperationsController,
   listTransactionsController,
   recordRepaymentController,
   updateMilestoneController,
@@ -34,6 +36,11 @@ export async function transactionsRoutes(app: FastifyInstance): Promise<void> {
     "/export",
     { schema: exportTransactionsRouteSchema },
     exportTransactionsController,
+  );
+  typedApp.get(
+    "/operations",
+    { schema: listOperationsRouteSchema },
+    listOperationsController,
   );
   typedApp.get(
     "/:id",

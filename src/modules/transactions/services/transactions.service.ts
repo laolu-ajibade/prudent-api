@@ -15,6 +15,8 @@ import {
   calculateProcurementDeviationPct,
 } from "../../../utils/calculations";
 import type {
+  OperationRegisterItemDto,
+  OperationsRegisterDto,
   TransactionDetailDto,
   TransactionPortfolioDto,
   TransactionSummaryDto,
@@ -23,6 +25,7 @@ import type {
   CreateMilestoneInput,
   CreateRepaymentInput,
   CreateTransactionInput,
+  ListOperationsQuery,
   ListTransactionsQuery,
   UpdateMilestoneInput,
 } from "../schema/transactions.schema";
@@ -657,4 +660,222 @@ export async function recordRepayment(
     "repayment_recorded",
   );
   return result;
+}
+
+export async function listOperations(
+  user: AuthenticatedUser,
+  query: ListOperationsQuery = {},
+): Promise<OperationsRegisterDto> {
+  const roleWhere = buildRoleFilter(user);
+  const transactionWhere: Prisma.TransactionWhereInput = query.transactionId
+    ? { AND: [roleWhere, { id: query.transactionId }] }
+    : roleWhere;
+  const isPrudent = user.role === UserRole.PRUDENT_ADMIN;
+
+  const [reports, repayments, milestones, riskAlerts, recommendations] =
+    await Promise.all([
+      !query.type || query.type === "REPORT"
+        ? prisma.monitoringReport.findMany({
+            where: {
+              transaction: transactionWhere,
+              ...(isPrudent ? {} : { status: ReportStatus.VERIFIED_PUBLISHED }),
+            },
+            include: {
+              transaction: {
+                select: {
+                  id: true,
+                  reference: true,
+                  commodity: true,
+                  investee: { select: { businessName: true } },
+                },
+              },
+              author: { select: { name: true } },
+              evidenceFiles: { orderBy: { createdAt: "desc" } },
+              amendments: {
+                include: { editor: { select: { name: true } } },
+                orderBy: { createdAt: "desc" },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      !query.type || query.type === "REPAYMENT"
+        ? prisma.repayment.findMany({
+            where: { transaction: transactionWhere },
+            include: {
+              transaction: {
+                select: {
+                  id: true,
+                  reference: true,
+                  commodity: true,
+                  investee: { select: { businessName: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      !query.type || query.type === "MILESTONE"
+        ? prisma.milestone.findMany({
+            where: { transaction: transactionWhere },
+            include: {
+              transaction: {
+                select: {
+                  id: true,
+                  reference: true,
+                  commodity: true,
+                  investee: { select: { businessName: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      !query.type || query.type === "RISK_ALERT"
+        ? prisma.riskAlert.findMany({
+            where: { transaction: transactionWhere },
+            include: {
+              transaction: {
+                select: {
+                  id: true,
+                  reference: true,
+                  commodity: true,
+                  investee: { select: { businessName: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      !query.type || query.type === "RECOMMENDATION"
+        ? prisma.recommendation.findMany({
+            where: { transaction: transactionWhere },
+            include: {
+              transaction: {
+                select: {
+                  id: true,
+                  reference: true,
+                  commodity: true,
+                  investee: { select: { businessName: true } },
+                },
+              },
+              author: { select: { name: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+  const items: OperationRegisterItemDto[] = [
+    ...reports.map((r) => ({
+      id: r.id,
+      type: "REPORT" as const,
+      transactionId: r.transaction.id,
+      transactionReference: r.transaction.reference,
+      commodity: r.transaction.commodity,
+      investeeName: r.transaction.investee.businessName,
+      title: `${r.title} (v${r.version})`,
+      summary: r.observations,
+      status: r.status,
+      occurredAt: (r.publishedAt ?? r.updatedAt).toISOString(),
+      verifiedVolumeMt: r.verifiedVolumeMt,
+      version: r.version,
+      authorName: r.author.name,
+      evidenceFiles: r.evidenceFiles.map((f) => ({
+        id: f.id,
+        fileName: f.fileName,
+        mimeType: f.mimeType,
+        sizeBytes: f.sizeBytes,
+        category: f.category,
+        createdAt: f.createdAt.toISOString(),
+      })),
+      amendments: r.amendments.map((am) => ({
+        id: am.id,
+        summaryOfChanges: am.summaryOfChanges,
+        createdAt: am.createdAt.toISOString(),
+        editorName: am.editor.name,
+      })),
+    })),
+    ...repayments.map((rep) => ({
+      id: rep.id,
+      type: "REPAYMENT" as const,
+      transactionId: rep.transaction.id,
+      transactionReference: rep.transaction.reference,
+      commodity: rep.transaction.commodity,
+      investeeName: rep.transaction.investee.businessName,
+      title: rep.reference,
+      summary: rep.notes ?? "Principal repayment recorded",
+      status: "RECORDED",
+      occurredAt: rep.paidAt.toISOString(),
+      amountNgn: Number(rep.amountNgn),
+    })),
+    ...milestones.map((m) => ({
+      id: m.id,
+      type: "MILESTONE" as const,
+      transactionId: m.transaction.id,
+      transactionReference: m.transaction.reference,
+      commodity: m.transaction.commodity,
+      investeeName: m.transaction.investee.businessName,
+      title: m.title,
+      summary: m.description ?? "Contract milestone",
+      status: m.status,
+      occurredAt: m.updatedAt.toISOString(),
+      targetDate: m.targetDate.toISOString(),
+      completedAt: m.completedAt ? m.completedAt.toISOString() : null,
+    })),
+    ...riskAlerts.map((a) => ({
+      id: a.id,
+      type: "RISK_ALERT" as const,
+      transactionId: a.transaction.id,
+      transactionReference: a.transaction.reference,
+      commodity: a.transaction.commodity,
+      investeeName: a.transaction.investee.businessName,
+      title: a.title,
+      summary: a.message,
+      status: a.status,
+      severity: a.severity,
+      occurredAt: a.updatedAt.toISOString(),
+    })),
+    ...recommendations.map((rec) => ({
+      id: rec.id,
+      type: "RECOMMENDATION" as const,
+      transactionId: rec.transaction.id,
+      transactionReference: rec.transaction.reference,
+      commodity: rec.transaction.commodity,
+      investeeName: rec.transaction.investee.businessName,
+      title: rec.title,
+      summary: rec.mitigationAction,
+      status: rec.targetAudience,
+      targetAudience: rec.targetAudience,
+      authorName: rec.author.name,
+      occurredAt: rec.createdAt.toISOString(),
+    })),
+  ];
+
+  const q = query.search?.trim().toLowerCase();
+  const filtered = q
+    ? items.filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.summary.toLowerCase().includes(q) ||
+          item.transactionReference.toLowerCase().includes(q) ||
+          item.investeeName.toLowerCase().includes(q) ||
+          item.commodity.toLowerCase().includes(q),
+      )
+    : items;
+
+  const sortDir = query.sort === "asc" ? 1 : -1;
+  filtered.sort(
+    (a, b) =>
+      sortDir *
+      (new Date(a.occurredAt).getTime() - new Date(b.occurredAt).getTime()),
+  );
+
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 15;
+  const start = (page - 1) * limit;
+  const paged = filtered.slice(start, start + limit);
+
+  return {
+    items: paged,
+    totalCount: filtered.length,
+    page,
+    limit,
+    hasMore: start + paged.length < filtered.length,
+  };
 }

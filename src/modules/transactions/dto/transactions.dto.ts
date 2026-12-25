@@ -114,3 +114,53 @@ export interface TransactionDetailDto extends TransactionSummaryDto {
     authorName: string;
   }>;
 }
+
+export type OperationType =
+  | "REPORT"
+  | "REPAYMENT"
+  | "MILESTONE"
+  | "RISK_ALERT"
+  | "RECOMMENDATION";
+
+export interface OperationRegisterItemDto {
+  id: string;
+  type: OperationType;
+  transactionId: string;
+  transactionReference: string;
+  commodity: string;
+  investeeName: string;
+  title: string;
+  summary: string;
+  status: string;
+  occurredAt: string;
+  amountNgn?: number;
+  verifiedVolumeMt?: number;
+  version?: number;
+  targetDate?: string;
+  completedAt?: string | null;
+  severity?: AlertSeverity;
+  targetAudience?: RecommendationAudience;
+  authorName?: string;
+  evidenceFiles?: Array<{
+    id: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    category: EvidenceCategory;
+    createdAt: string;
+  }>;
+  amendments?: Array<{
+    id: string;
+    summaryOfChanges: string;
+    createdAt: string;
+    editorName: string;
+  }>;
+}
+
+export interface OperationsRegisterDto {
+  items: OperationRegisterItemDto[];
+  totalCount: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}

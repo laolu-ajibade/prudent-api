@@ -17,6 +17,23 @@ export const listTransactionsQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
 });
 
+export const listOperationsQuerySchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  transactionId: z.string().min(1).optional(),
+  type: z
+    .enum([
+      "REPORT",
+      "REPAYMENT",
+      "MILESTONE",
+      "RISK_ALERT",
+      "RECOMMENDATION",
+    ])
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+  sort: z.enum(["desc", "asc"]).optional(),
+});
+
 export const exportTransactionsQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
 });
@@ -64,6 +81,7 @@ export const createRepaymentSchema = z.object({
 export type TransactionIdParams = z.infer<typeof transactionIdParamsSchema>;
 export type MilestoneParams = z.infer<typeof milestoneParamsSchema>;
 export type ListTransactionsQuery = z.infer<typeof listTransactionsQuerySchema>;
+export type ListOperationsQuery = z.infer<typeof listOperationsQuerySchema>;
 export type ExportTransactionsQuery = z.infer<
   typeof exportTransactionsQuerySchema
 >;
@@ -75,6 +93,11 @@ export type CreateRepaymentInput = z.infer<typeof createRepaymentSchema>;
 export const listTransactionsRouteSchema = {
   headers: ReqHeaderSchema,
   querystring: listTransactionsQuerySchema,
+};
+
+export const listOperationsRouteSchema = {
+  headers: ReqHeaderSchema,
+  querystring: listOperationsQuerySchema,
 };
 
 export const exportTransactionsRouteSchema = {
