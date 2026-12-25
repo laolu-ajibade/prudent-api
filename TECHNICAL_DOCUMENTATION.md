@@ -97,7 +97,10 @@ The server is organized as a **Feature-Sliced Modular Monolith** split into inde
 
 ## 5. AI Tools Used & How They Contributed
 - **Tools Used:** Antigravity (Gemini)
-- **Contribution:** Accelerated multi-file Prisma v7 schema design, modular 5-layer Fastify boilerplate, strict TypeScript DTOs, Vitest RBAC/workflow test authoring, Tailwind v4 UI components, and QA verification while keeping human engineering oversight on security boundaries, financial math, and deployment setup.
+- **AI Governance & Design Ground Truth (`AGENTS.md` & `DESIGN.md`):**
+  - **Engineering Guardrails (`AGENTS.md` at root, `client/`, and `server/`):** Constrained every AI-assisted edit to enforce strict TypeScript (zero `any`), standalone `client/` and `server/` boundaries, 5-layer Fastify module isolation, centralized `src/types/` definitions, no magic strings, Cloudflare R2-only media persistence, single-line Pino logging, and mandatory post-change verification (`biome`, `tsc --noEmit`, `vitest`).
+  - **Product Design System (`client/DESIGN.md`):** Governed all UI generation using Tailwind v4 `@theme` semantic tokens, `Plus Jakarta Sans` + `JetBrains Mono` typography, `tabular-nums` financial formatting, accessible status indicators, and strict restraint against decorative AI UI clichés.
+- **Contribution:** Accelerated multi-file Prisma v7 schema design, modular 5-layer Fastify boilerplate, strict TypeScript DTOs, Vitest RBAC/workflow test authoring, Tailwind v4 UI components, and QA verification while keeping human engineering oversight on security boundaries, financial calculations, and deployment setup.
 
 ---
 
