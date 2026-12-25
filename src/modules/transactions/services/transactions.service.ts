@@ -62,29 +62,153 @@ function assertTransactionAccess(
   throw new ForbiddenError("You do not have access to this transaction");
 }
 
-function filterBySearch(
-  items: TransactionSummaryDto[],
+function buildSearchWhere(
+  roleWhere: Prisma.TransactionWhereInput,
   search?: string,
-): TransactionSummaryDto[] {
-  const q = search?.trim().toLowerCase();
-  if (!q) return items;
-  return items.filter(
-    (t) =>
-      t.reference.toLowerCase().includes(q) ||
-      t.commodity.toLowerCase().includes(q) ||
-      t.investee.businessName.toLowerCase().includes(q) ||
-      t.investor.name.toLowerCase().includes(q),
+): Prisma.TransactionWhereInput {
+  const q = search?.trim();
+  if (!q) return roleWhere;
+  return {
+    AND: [
+      roleWhere,
+      {
+        OR: [
+          { reference: { contains: q, mode: "insensitive" } },
+          { commodity: { contains: q, mode: "insensitive" } },
+          { investee: { businessName: { contains: q, mode: "insensitive" } } },
+          { investor: { name: { contains: q, mode: "insensitive" } } },
+        ],
+      },
+    ],
+  };
+}
+
+function serializeTransactionSummary(row: {
+  id: string;
+  reference: string;
+  commodity: string;
+  commercialActivity: string;
+  status: TransactionSummaryDto["status"];
+  investee: TransactionSummaryDto["investee"];
+  investor: TransactionSummaryDto["investor"];
+  capitalDeployedNgn: unknown;
+  expectedProcurementMt: number;
+  verifiedProcurementMt: number;
+  procurementDeviationThresholdPct: number;
+  procurementUnitPriceNgn: unknown;
+  projectedSellingPriceNgn: unknown;
+  timelineStart: Date;
+  timelineEnd: Date;
+  repayments: Array<{ amountNgn: unknown }>;
+  riskAlerts: Array<{ id: string }>;
+}): TransactionSummaryDto {
+  const deployed = Number(row.capitalDeployedNgn);
+  const repaid = row.repayments.reduce(
+    (sum, r) => sum + Number(r.amountNgn),
+    0,
   );
+  const outstanding = calculateOutstandingPrincipal(deployed, repaid);
+  const deviationPct = calculateProcurementDeviationPct(
+    row.expectedProcurementMt,
+    row.verifiedProcurementMt,
+  );
+  const unitPrice = row.procurementUnitPriceNgn
+    ? Number(row.procurementUnitPriceNgn)
+    : null;
+  const sellingPrice = row.projectedSellingPriceNgn
+    ? Number(row.projectedSellingPriceNgn)
+    : null;
+
+  return {
+    id: row.id,
+    reference: row.reference,
+    commodity: row.commodity,
+    commercialActivity: row.commercialActivity,
+    status: row.status,
+    investee: row.investee,
+    investor: row.investor,
+    capitalDeployedNgn: deployed,
+    totalRepaidNgn: repaid,
+    outstandingPrincipalNgn: outstanding,
+    expectedProcurementMt: row.expectedProcurementMt,
+    verifiedProcurementMt: row.verifiedProcurementMt,
+    procurementDeviationThresholdPct: row.procurementDeviationThresholdPct,
+    procurementDeviationPct: deviationPct,
+    procurementUnitPriceNgn: unitPrice,
+    projectedSellingPriceNgn: sellingPrice,
+    estimatedMarginPct: calculateEstimatedMarginPct(unitPrice, sellingPrice),
+    openAlertsCount: row.riskAlerts.length,
+    timelineStart: row.timelineStart.toISOString(),
+    timelineEnd: row.timelineEnd.toISOString(),
+  };
 }
 
 export async function listTransactions(
   user: AuthenticatedUser,
   query: ListTransactionsQuery = {},
 ): Promise<TransactionPortfolioDto> {
-  const where = buildRoleFilter(user);
+  const roleWhere = buildRoleFilter(user);
+  const filteredWhere = buildSearchWhere(roleWhere, query.search);
+  const page = query.page ?? 1;
+
+  if (query.limit) {
+    const skip = (page - 1) * query.limit;
+    const [rows, totalCount, txnAgg, repayAgg, openAlertsCount] =
+      await Promise.all([
+        prisma.transaction.findMany({
+          where: filteredWhere,
+          include: {
+            investee: {
+              select: { id: true, businessName: true, sector: true },
+            },
+            investor: { select: { id: true, name: true, code: true } },
+            repayments: { select: { amountNgn: true } },
+            riskAlerts: { where: { status: "OPEN" }, select: { id: true } },
+          },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: query.limit,
+        }),
+        prisma.transaction.count({ where: filteredWhere }),
+        prisma.transaction.aggregate({
+          where: roleWhere,
+          _sum: { capitalDeployedNgn: true },
+          _count: true,
+        }),
+        prisma.repayment.aggregate({
+          where: { transaction: roleWhere },
+          _sum: { amountNgn: true },
+        }),
+        prisma.riskAlert.count({
+          where: { status: "OPEN", transaction: roleWhere },
+        }),
+      ]);
+
+    const totalDeployedNgn = Number(txnAgg._sum.capitalDeployedNgn ?? 0);
+    const totalRepaidNgn = Number(repayAgg._sum.amountNgn ?? 0);
+    const transactions = rows.map(serializeTransactionSummary);
+
+    return {
+      transactions,
+      totalCount,
+      page,
+      limit: query.limit,
+      hasMore: skip + transactions.length < totalCount,
+      metrics: {
+        totalDeployedNgn,
+        totalRepaidNgn,
+        totalOutstandingExposureNgn: calculateOutstandingPrincipal(
+          totalDeployedNgn,
+          totalRepaidNgn,
+        ),
+        activeTransactionsCount: txnAgg._count,
+        openAlertsCount,
+      },
+    };
+  }
 
   const rows = await prisma.transaction.findMany({
-    where,
+    where: filteredWhere,
     include: {
       investee: { select: { id: true, businessName: true, sector: true } },
       investor: { select: { id: true, name: true, code: true } },
@@ -94,85 +218,35 @@ export async function listTransactions(
     orderBy: { createdAt: "desc" },
   });
 
-  const allTransactions: TransactionSummaryDto[] = rows.map((row) => {
-    const deployed = Number(row.capitalDeployedNgn);
-    const repaid = row.repayments.reduce(
-      (sum, r) => sum + Number(r.amountNgn),
-      0,
-    );
-    const outstanding = calculateOutstandingPrincipal(deployed, repaid);
-    const deviationPct = calculateProcurementDeviationPct(
-      row.expectedProcurementMt,
-      row.verifiedProcurementMt,
-    );
-    const unitPrice = row.procurementUnitPriceNgn
-      ? Number(row.procurementUnitPriceNgn)
-      : null;
-    const sellingPrice = row.projectedSellingPriceNgn
-      ? Number(row.projectedSellingPriceNgn)
-      : null;
-
-    return {
-      id: row.id,
-      reference: row.reference,
-      commodity: row.commodity,
-      commercialActivity: row.commercialActivity,
-      status: row.status,
-      investee: row.investee,
-      investor: row.investor,
-      capitalDeployedNgn: deployed,
-      totalRepaidNgn: repaid,
-      outstandingPrincipalNgn: outstanding,
-      expectedProcurementMt: row.expectedProcurementMt,
-      verifiedProcurementMt: row.verifiedProcurementMt,
-      procurementDeviationThresholdPct: row.procurementDeviationThresholdPct,
-      procurementDeviationPct: deviationPct,
-      procurementUnitPriceNgn: unitPrice,
-      projectedSellingPriceNgn: sellingPrice,
-      estimatedMarginPct: calculateEstimatedMarginPct(unitPrice, sellingPrice),
-      openAlertsCount: row.riskAlerts.length,
-      timelineStart: row.timelineStart.toISOString(),
-      timelineEnd: row.timelineEnd.toISOString(),
-    };
-  });
-
-  const totalDeployedNgn = allTransactions.reduce(
+  const transactions = rows.map(serializeTransactionSummary);
+  const totalDeployedNgn = transactions.reduce(
     (sum, t) => sum + t.capitalDeployedNgn,
     0,
   );
-  const totalRepaidNgn = allTransactions.reduce(
+  const totalRepaidNgn = transactions.reduce(
     (sum, t) => sum + t.totalRepaidNgn,
     0,
   );
-  const totalOutstandingExposureNgn = allTransactions.reduce(
+  const totalOutstandingExposureNgn = transactions.reduce(
     (sum, t) => sum + t.outstandingPrincipalNgn,
     0,
   );
-  const openAlertsCount = allTransactions.reduce(
+  const openAlertsCount = transactions.reduce(
     (sum, t) => sum + t.openAlertsCount,
     0,
   );
 
-  const filtered = filterBySearch(allTransactions, query.search);
-  const totalCount = filtered.length;
-  const page = query.page ?? 1;
-  const limit = query.limit ?? (totalCount || 50);
-  const start = (page - 1) * limit;
-  const paginated = query.limit
-    ? filtered.slice(start, start + limit)
-    : filtered;
-
   return {
-    transactions: paginated,
-    totalCount,
+    transactions,
+    totalCount: transactions.length,
     page,
-    limit,
-    hasMore: query.limit ? start + paginated.length < totalCount : false,
+    limit: transactions.length || 50,
+    hasMore: false,
     metrics: {
       totalDeployedNgn,
       totalRepaidNgn,
       totalOutstandingExposureNgn,
-      activeTransactionsCount: allTransactions.length,
+      activeTransactionsCount: transactions.length,
       openAlertsCount,
     },
   };
