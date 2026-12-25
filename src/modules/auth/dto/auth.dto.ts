@@ -1,11 +1,5 @@
 import type { AuthenticatedUser } from "../../../types";
 
-export interface AuthResponseDto {
-  token: string;
-  refreshToken: string;
-  user: AuthenticatedUser;
-}
-
 export interface SignupResponseDto {
   email: string;
   requiresVerification: boolean;
