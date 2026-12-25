@@ -102,7 +102,7 @@ The server is organized as a **Feature-Sliced Modular Monolith** split into inde
 ---
 
 ## 6. Actual Working Hours Spent
-- **Total Time:** `12 hours` *(Fill in actual hours before submission)*
+- **Total Time:** `12 hours`
 
 ---
 
