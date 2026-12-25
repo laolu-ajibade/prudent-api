@@ -4,11 +4,13 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { authenticate, requireRole } from "../../middlewares/auth";
 import {
   createInvesteeController,
+  createInvestorController,
   listInvesteesController,
   listInvestorsController,
 } from "./profiles.controller";
 import {
   createInvesteeRouteSchema,
+  createInvestorRouteSchema,
   listProfilesRouteSchema,
 } from "./schema/profiles.schema";
 
@@ -31,5 +33,10 @@ export async function profilesRoutes(app: FastifyInstance): Promise<void> {
     "/investors",
     { schema: listProfilesRouteSchema },
     listInvestorsController,
+  );
+  typedApp.post(
+    "/investors",
+    { schema: createInvestorRouteSchema },
+    createInvestorController,
   );
 }

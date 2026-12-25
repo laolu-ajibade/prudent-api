@@ -1,0 +1,20 @@
+doctype html
+html(lang="en")
+  head
+    meta(charset="UTF-8")
+    title Your #{appName} Investor Account
+  body(style="margin:0;padding:24px;background-color:#f7fafe;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#181c1f;")
+    div(style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:12px;padding:32px;")
+      h1(style="margin:0 0 12px;font-size:20px;color:#0f172a;") Welcome to #{appName}
+      p(style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#40484d;") Hello #{name}, an Investor portal account has been created for you (#{code}). Use the temporary credentials below to sign in:
+      div(style="margin:20px 0;padding:16px;background:#f1f4f8;border:1px solid #cbd5e1;border-radius:8px;")
+        p(style="margin:0 0 8px;font-size:12px;color:#40484d;")
+          strong Email: 
+          span(style="font-family:monospace;color:#181c1f;") #{email}
+        p(style="margin:0;font-size:12px;color:#40484d;")
+          strong Temporary password: 
+          span(style="font-family:monospace;font-weight:700;color:#181c1f;") #{temporaryPassword}
+      p(style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#b91c1c;font-weight:600;") For your security, please sign in and update your password immediately in Settings.
+      div(style="margin:20px 0;text-align:center;")
+        a(href=`${frontendUrl}/login` style="display:inline-block;padding:12px 24px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;") Sign In & Update Password
+      p(style="margin:16px 0 0;font-size:12px;color:#70787e;") Independent transaction monitoring and portfolio intelligence.

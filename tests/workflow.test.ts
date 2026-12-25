@@ -323,9 +323,11 @@ describe("Prudent Monitoring API — Core Workflows & RBAC", () => {
       url: `/api/v1/transactions/${meridian!.id}`,
       headers: { authorization: `Bearer ${adminToken}` },
     });
-    const report = detailRes.json<{
-      data: { reports: Array<{ id: string; version: number }> };
-    }>().data.reports[0];
+    const report = detailRes
+      .json<{
+        data: { reports: Array<{ id: string; status: string; version: number }> };
+      }>()
+      .data.reports.find((r) => r.status === "VERIFIED_PUBLISHED");
     expect(report).toBeDefined();
 
     const amendRes = await app.inject({
@@ -479,5 +481,98 @@ describe("Prudent Monitoring API — Core Workflows & RBAC", () => {
     await prisma.user.deleteMany({
       where: { email: tempEmail },
     });
+
+    const investorEmail = `qa-investor-${Date.now()}@prudentmonitoring.test`;
+    const investorCode = `INV-${Date.now().toString().slice(-4)}`;
+    const createInvestorRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/investors",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        name: "QA Temp Capital",
+        contactEmail: investorEmail,
+        code: investorCode,
+      },
+    });
+    expect(createInvestorRes.statusCode).toBe(201);
+    const createdInvestorId =
+      createInvestorRes.json<{ data: { id: string; code: string } }>().data.id;
+    expect(
+      createInvestorRes.json<{ data: { code: string } }>().data.code,
+    ).toBe(investorCode);
+
+    await prisma.auditLog.deleteMany({
+      where: { entityId: createdInvestorId },
+    });
+    await prisma.investorProfile.deleteMany({
+      where: { id: createdInvestorId },
+    });
+    await prisma.user.deleteMany({
+      where: { email: investorEmail },
+    });
+
+    const txnListRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/transactions",
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    const meridianTxn = txnListRes
+      .json<{
+        data: { transactions: Array<{ id: string; reference: string }> };
+      }>()
+      .data.transactions.find((t) => t.reference === "TXN-2026-003");
+    expect(meridianTxn).toBeDefined();
+
+    const draftWithEvidenceRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/reports",
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        transactionId: meridianTxn!.id,
+        title: "QA Draft With Evidence",
+        observations: "Initial weighbridge check",
+        verifiedVolumeMt: 10,
+        evidenceFiles: [
+          {
+            fileName: "slip.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 1024,
+            r2Key: "test/slip.pdf",
+            publicUrl: "https://example.com/test/slip.pdf",
+            category: "INSPECTION_REPORT",
+          },
+        ],
+      },
+    });
+    expect(draftWithEvidenceRes.statusCode).toBe(201);
+    const draftId =
+      draftWithEvidenceRes.json<{ data: { id: string } }>().data.id;
+
+    const patchDraftRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/reports/${draftId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {
+        title: "QA Draft Updated",
+        evidenceFiles: [
+          {
+            fileName: "photo.jpg",
+            mimeType: "image/jpeg",
+            sizeBytes: 2048,
+            r2Key: "test/photo.jpg",
+            publicUrl: "https://example.com/test/photo.jpg",
+            category: "INSPECTION_REPORT",
+          },
+        ],
+      },
+    });
+    expect(patchDraftRes.statusCode).toBe(200);
+
+    const deleteDraftRes = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/reports/${draftId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+    });
+    expect(deleteDraftRes.statusCode).toBe(200);
   });
 });

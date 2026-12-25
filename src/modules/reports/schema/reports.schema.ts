@@ -15,26 +15,6 @@ export const reportEvidenceParamsSchema = z.object({
   evidenceId: z.string().min(1),
 });
 
-export const createReportSchema = z.object({
-  transactionId: z.string().min(1),
-  title: z.string().min(3).max(160),
-  observations: z.string().min(5).max(3000),
-  verifiedVolumeMt: z.number().min(0),
-});
-
-export const updateDraftReportSchema = z.object({
-  title: z.string().min(3).max(160).optional(),
-  observations: z.string().min(5).max(3000).optional(),
-  verifiedVolumeMt: z.number().min(0).optional(),
-});
-
-export const amendPublishedReportSchema = z.object({
-  summaryOfChanges: z.string().min(5).max(500),
-  title: z.string().min(3).max(160).optional(),
-  observations: z.string().min(5).max(3000).optional(),
-  verifiedVolumeMt: z.number().min(0).optional(),
-});
-
 const ALLOWED_EVIDENCE_MIME_TYPES = new Set([
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -62,6 +42,28 @@ export const attachEvidenceSchema = z.object({
       "Local blob URLs are not permitted",
     ),
   category: z.nativeEnum(EvidenceCategory).default(EvidenceCategory.DOCUMENT),
+});
+
+export const createReportSchema = z.object({
+  transactionId: z.string().min(1),
+  title: z.string().min(3).max(160),
+  observations: z.string().min(5).max(3000),
+  verifiedVolumeMt: z.number().min(0),
+  evidenceFiles: z.array(attachEvidenceSchema).max(4).optional(),
+});
+
+export const updateDraftReportSchema = z.object({
+  title: z.string().min(3).max(160).optional(),
+  observations: z.string().min(5).max(3000).optional(),
+  verifiedVolumeMt: z.number().min(0).optional(),
+  evidenceFiles: z.array(attachEvidenceSchema).max(4).optional(),
+});
+
+export const amendPublishedReportSchema = z.object({
+  summaryOfChanges: z.string().min(5).max(500),
+  title: z.string().min(3).max(160).optional(),
+  observations: z.string().min(5).max(3000).optional(),
+  verifiedVolumeMt: z.number().min(0).optional(),
 });
 
 export type ReportIdParams = z.infer<typeof reportIdParamsSchema>;

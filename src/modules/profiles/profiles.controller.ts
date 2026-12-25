@@ -1,8 +1,12 @@
 import type { FastifyReply } from "fastify";
 import type { ReqHeaders, TypedRequest } from "../../utils/zodHelper";
-import type { CreateInvesteeInput } from "./schema/profiles.schema";
+import type {
+  CreateInvesteeInput,
+  CreateInvestorInput,
+} from "./schema/profiles.schema";
 import {
   createInvestee,
+  createInvestor,
   listInvestees,
   listInvestors,
 } from "./services/profiles.service";
@@ -29,4 +33,12 @@ export async function listInvestorsController(
 ) {
   const data = await listInvestors();
   return reply.success(data);
+}
+
+export async function createInvestorController(
+  request: TypedRequest<CreateInvestorInput, unknown, unknown, ReqHeaders>,
+  reply: FastifyReply,
+) {
+  const created = await createInvestor(request.body, request.user.id);
+  return reply.success(created, 201);
 }

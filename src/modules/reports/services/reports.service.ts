@@ -47,6 +47,22 @@ export async function createDraftReport(
       },
     });
 
+    if (input.evidenceFiles && input.evidenceFiles.length > 0) {
+      await tx.evidenceFile.createMany({
+        data: input.evidenceFiles.map((file) => ({
+          transactionId: input.transactionId,
+          reportId: created.id,
+          uploadedById: actorId,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+          r2Key: file.r2Key,
+          publicUrl: file.publicUrl,
+          category: file.category,
+        })),
+      });
+    }
+
     await tx.auditLog.create({
       data: {
         actorId,
@@ -76,11 +92,20 @@ export async function updateDraftReport(
 ): Promise<ReportMutationResultDto> {
   const existing = await prisma.monitoringReport.findUnique({
     where: { id: reportId },
+    include: { _count: { select: { evidenceFiles: true } } },
   });
   if (!existing) throw new NotFoundError("Monitoring report not found");
   if (existing.status !== ReportStatus.DRAFT) {
     throw new BusinessRuleError(
       "Only draft reports can be edited directly; use amend instead",
+    );
+  }
+  if (
+    input.evidenceFiles &&
+    existing._count.evidenceFiles + input.evidenceFiles.length > 4
+  ) {
+    throw new BusinessRuleError(
+      "Maximum 4 evidence files allowed per monitoring report",
     );
   }
 
@@ -93,6 +118,22 @@ export async function updateDraftReport(
         verifiedVolumeMt: input.verifiedVolumeMt,
       },
     });
+
+    if (input.evidenceFiles && input.evidenceFiles.length > 0) {
+      await tx.evidenceFile.createMany({
+        data: input.evidenceFiles.map((file) => ({
+          transactionId: existing.transactionId,
+          reportId,
+          uploadedById: actorId,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+          r2Key: file.r2Key,
+          publicUrl: file.publicUrl,
+          category: file.category,
+        })),
+      });
+    }
 
     await tx.auditLog.create({
       data: {

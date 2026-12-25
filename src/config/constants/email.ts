@@ -3,6 +3,7 @@ export enum EmailTemplateNames {
   PASSWORD_RESET = "password_reset",
   WELCOME = "welcome",
   INVESTEE_INVITE = "investee_invite",
+  INVESTOR_INVITE = "investor_invite",
 }
 
 export const APPNAME = "Prudent Monitoring";
