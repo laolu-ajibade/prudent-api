@@ -22,13 +22,7 @@ export const listOperationsQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
   transactionId: z.string().min(1).optional(),
   type: z
-    .enum([
-      "REPORT",
-      "REPAYMENT",
-      "MILESTONE",
-      "RISK_ALERT",
-      "RECOMMENDATION",
-    ])
+    .enum(["REPORT", "REPAYMENT", "MILESTONE", "RISK_ALERT", "RECOMMENDATION"])
     .optional(),
   search: z.string().trim().max(120).optional(),
   sort: z.enum(["desc", "asc"]).optional(),

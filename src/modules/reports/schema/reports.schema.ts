@@ -49,8 +49,7 @@ export const attachEvidenceSchema = z.object({
     .min(1)
     .max(150)
     .refine(
-      (val) =>
-        val.startsWith("image/") || ALLOWED_EVIDENCE_MIME_TYPES.has(val),
+      (val) => val.startsWith("image/") || ALLOWED_EVIDENCE_MIME_TYPES.has(val),
       "Only images, PDF, or Excel files are allowed",
     ),
   sizeBytes: z.number().int().positive(),

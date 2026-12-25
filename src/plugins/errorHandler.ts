@@ -191,7 +191,8 @@ export function registerErrorHandler(app: FastifyInstance): void {
     return reply.status(500).send({
       error: {
         code: ERROR_CODES.INTERNAL_ERROR,
-        message: "Something went wrong on our end. Please try again in a moment.",
+        message:
+          "Something went wrong on our end. Please try again in a moment.",
       },
     });
   });
