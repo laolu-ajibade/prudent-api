@@ -155,11 +155,14 @@ The server is organized as a **Feature-Sliced Modular Monolith** split into inde
 - [x] **Email Verification & Password Reset:** 6-digit OTP verification (`OtpVerification`, 15m expiry, hashed) on signup and single-use hashed `PasswordResetToken` (15m expiry) for password resets.
 - [x] **Secure Onboarding Invites:** Admin-created Investee and Investor accounts receive cryptographically random temporary passwords (`crypto.randomBytes`) via `investee_invite.pug` / `investor_invite.pug`.
 
-### Authorization, RBAC & Tenant Isolation (IDOR Prevention)
-- [x] **Route-Level RBAC:** `authenticate` and `requireRole(...)` (`server/src/middlewares/auth.ts`) enforce `PRUDENT_ADMIN`, `INVESTOR`, and `INVESTEE` boundaries on every protected endpoint.
-- [x] **Row-Level Ownership Filtering:** `INVESTOR` queries filter strictly by `investorId === user.investorProfileId`; `INVESTEE` queries filter strictly by `investeeId === user.investeeProfileId`.
+### Authorization, RBAC & Multi-Tenancy Isolation (IDOR Prevention)
+- [x] **JWT-Bound Tenant Identity:** Each `INVESTOR` and `INVESTEE` account is tied to its own `investorProfileId` or `investeeProfileId` on the verified JWT (`request.user`). Tenant scope is always derived server-side from `request.user` — never from client-supplied query/body IDs.
+- [x] **Universal Query-Layer Tenant Scoping:** `buildTransactionScopeWhere(user)` (`transactions.service.ts`) scopes every portfolio KPI, transaction list, transaction detail, Operations Register query, and `.xlsx` export to `{ investorId: user.investorProfileId }` for Investors and `{ investeeId: user.investeeProfileId }` for Investees.
+- [x] **Cross-Tenant Evidence & Resource Guards:** Direct lookups by ID (`getTransactionDetail`, `getEvidenceDownloadUrl`) verify tenant ownership before returning records or issuing presigned R2 URLs, blocking cross-tenant IDOR access (e.g., Investor A cannot access Investor B's Meridian Minerals transaction or evidence).
+- [x] **Admin-Only Global & Profile Endpoints:** Route-level `authenticate` + `requireRole(...)` (`server/src/middlewares/auth.ts`) restricts multi-tenant views, `/api/v1/profiles/*`, and `/api/v1/risks/audit-logs*` strictly to `PRUDENT_ADMIN`.
 - [x] **Draft Report & Evidence Isolation:** `DRAFT` monitoring reports and unverified evidence are excluded for `INVESTOR` and `INVESTEE` across transaction details, the Operations Register, and `/api/v1/reports/evidence/:evidenceId/download`.
-- [x] **Client Portal Guards:** Portal pages verify stored user roles against `expectedRole` and redirect unauthorized or unauthenticated visitors.
+- [x] **Client Cache & Session Isolation:** React Query keys are scoped by `[expectedRole, user.id]`, portal pages redirect mismatched roles, and `queryClient.clear()` wipes all cached tenant data on sign-out or session expiry.
+- [x] **Automated Multi-Tenancy Tests:** `server/tests/workflow.test.ts` verifies strict Investor A vs. Investor B isolation, Investee isolation, and `403 Forbidden` enforcement on Admin-only routes.
 
 ### Input Validation, File Uploads & Storage Security
 - [x] **Gateway Schema Validation:** Every route validates headers, params, queries, and request bodies with Zod (`fastify-type-provider-zod`), rejecting malformed payloads before reaching services.
