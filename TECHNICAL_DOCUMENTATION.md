@@ -144,3 +144,35 @@ The server is organized as a **Feature-Sliced Modular Monolith** split into inde
    npm install && npm run dev
    ```
 3. **Verification:** Run `npm run lint && npm run check && npm run test` in `server/`, and `npm run check && npm run type-check && npm run test` in `client/`.
+
+---
+
+## 11. Security Architecture & Checklist
+
+### Authentication & Session Lifecycle
+- [x] **Password Hashing:** All passwords hashed with `bcryptjs` (`auth.service.ts`, `profiles.service.ts`); plaintext passwords are never stored or returned.
+- [x] **Short-Lived JWTs + Rotating Refresh Tokens:** Signed access JWTs (`@fastify/jwt`, 15m default) paired with opaque SHA-256-hashed refresh tokens (`RefreshToken.familyId`). Reusing a rotated/revoked refresh token automatically revokes the entire token family.
+- [x] **Email Verification & Password Reset:** 6-digit OTP verification (`OtpVerification`, 15m expiry, hashed) on signup and single-use hashed `PasswordResetToken` (15m expiry) for password resets.
+- [x] **Secure Onboarding Invites:** Admin-created Investee and Investor accounts receive cryptographically random temporary passwords (`crypto.randomBytes`) via `investee_invite.pug` / `investor_invite.pug`.
+
+### Authorization, RBAC & Tenant Isolation (IDOR Prevention)
+- [x] **Route-Level RBAC:** `authenticate` and `requireRole(...)` (`server/src/middlewares/auth.ts`) enforce `PRUDENT_ADMIN`, `INVESTOR`, and `INVESTEE` boundaries on every protected endpoint.
+- [x] **Row-Level Ownership Filtering:** `INVESTOR` queries filter strictly by `investorId === user.investorProfileId`; `INVESTEE` queries filter strictly by `investeeId === user.investeeProfileId`.
+- [x] **Draft Report & Evidence Isolation:** `DRAFT` monitoring reports and unverified evidence are excluded for `INVESTOR` and `INVESTEE` across transaction details, the Operations Register, and `/api/v1/reports/evidence/:evidenceId/download`.
+- [x] **Client Portal Guards:** Portal pages verify stored user roles against `expectedRole` and redirect unauthorized or unauthenticated visitors.
+
+### Input Validation, File Uploads & Storage Security
+- [x] **Gateway Schema Validation:** Every route validates headers, params, queries, and request bodies with Zod (`fastify-type-provider-zod`), rejecting malformed payloads before reaching services.
+- [x] **Startup Environment Validation:** Required secrets (`DATABASE_URL`, `JWT_SECRET`, R2 credentials, etc.) are validated at boot via `server/src/config/env.ts`.
+- [x] **Evidence Upload Hardening:** Enforces MIME-type allowlists (images, PDF, `.xlsx`, `.xls`, `.csv`), file-size limits, max 4 files per report, and rejects `blob:` URLs at the Zod gateway (`attachEvidenceSchema`).
+- [x] **Private Object Storage:** Evidence files reside in Cloudflare R2 and are accessed only through short-lived presigned `PUT` (upload) and RBAC-checked presigned `GET` (download) URLs.
+
+### HTTP Hardening, CORS & Rate Limiting
+- [x] **Backend Security Headers & CORS:** `@fastify/helmet` and strict origin allowlisting (`server/src/plugins/cors.ts` via `env.CORS`).
+- [x] **Frontend Security Headers:** `client/next.config.ts` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Strict-Transport-Security`.
+- [x] **Rate Limiting:** `@fastify/rate-limit` enforces 120 req/min globally (`server/src/plugins/rateLimit.ts`) to mitigate brute-force and abuse.
+
+### Data Integrity, Auditability & Safe Error Handling
+- [x] **Atomic Financial Transactions:** Multi-step writes (publishing reports + updating `verifiedProcurementMt` + generating `RiskAlert` + logging `AuditLog`, recording repayments with overpayment checks) run inside `prisma.$transaction`.
+- [x] **Immutable Audit Trail & Snapshots:** Sensitive actions write to `AuditLog`, and published report edits require formal `ReportAmendment` snapshots.
+- [x] **Zero-Leak Error Handling:** `registerErrorHandler` (`server/src/plugins/errorHandler.ts`) and `toUserFriendlyError()` (`client/src/utils/error.ts`) sanitize Prisma, Zod, and DB/network errors so internal stack traces, file paths, or DB hosts are never exposed to users.
